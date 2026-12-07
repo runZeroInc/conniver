@@ -25,16 +25,6 @@ var (
 	containerEnv = "/run/.containerenv"
 )
 
-// cgroup path fragments naming a container runtime, for the cgroup v2 case
-// where the host check by suffix does not fire
-var containerCgroupMarkers = [][]byte{
-	[]byte("/docker"),
-	[]byte("/lxc"),
-	[]byte("/kubepods"),
-	[]byte("/containerd"),
-	[]byte("/machine"),
-}
-
 // GetOperatingSystem gets the name of the current operating system.
 func GetOperatingSystem() (string, error) {
 	if prettyName, err := getValueFromOsRelease("PRETTY_NAME"); err != nil {
@@ -98,15 +88,9 @@ func IsContainerized() (bool, error) {
 		if len(line) == 0 {
 			continue
 		}
-		// cgroup v1: a non-root path means containerized
+		// a non-root cgroup path means containerized
 		if !bytes.HasSuffix(line, []byte(":/")) && !bytes.HasSuffix(line, []byte(":/init.scope")) {
 			return true, nil
-		}
-		// cgroup v2: single line whose path names a runtime
-		for _, marker := range containerCgroupMarkers {
-			if bytes.Contains(line, marker) {
-				return true, nil
-			}
 		}
 	}
 	return false, nil
