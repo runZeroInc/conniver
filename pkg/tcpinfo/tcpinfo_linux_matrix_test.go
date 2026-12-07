@@ -15,11 +15,9 @@ import (
 	"github.com/runZeroInc/conniver/pkg/kernel"
 )
 
-// These tests exist because the version-adaptation logic was, for a long time,
-// only ever exercised at the host kernel's version (see the shadowing bug fixed
-// alongside them). Once injection actually works, the size table and the
-// per-field version gating in Unpack become independently testable across the
-// whole matrix, rather than at a single incidental data point.
+// These tests pin linuxKernelVersion to check the tcp_info size table and the
+// per-field version gating in Unpack across kernel versions, independent of the
+// host kernel.
 
 // pinKernelVersion pins linuxKernelVersion for the test and restores the prior version on cleanup.
 func pinKernelVersion(t *testing.T, v kernel.VersionInfo) {
@@ -33,15 +31,8 @@ func pinKernelVersion(t *testing.T, v kernel.VersionInfo) {
 	adaptToKernelVersion()
 }
 
-// TestSizeTableInvariants pins down two structural properties of tcpInfoSizes
-// that hold for any append-only C struct:
-//
-//  1. Sizes are monotonically non-decreasing with kernel version. A struct that
-//     only ever gains trailing fields can never shrink. (This alone catches the
-//     historical v4.9=148 regression, which sat below v4.6=160.)
-//  2. The newest row equals the actual size of the Go mirror struct. This ties
-//     the top of the table to ground truth and catches drift whenever a field
-//     is appended to RawTCPInfo without a matching table update.
+// TestSizeTableInvariants checks that tcpInfoSizes never shrinks as the kernel
+// version rises and that its newest row equals sizeof(RawTCPInfo).
 func TestSizeTableInvariants(t *testing.T) {
 	prev := -1
 	var prevV kernel.VersionInfo
@@ -148,9 +139,8 @@ func TestVersionFieldGating(t *testing.T) {
 	}
 }
 
-// TestInjectionHolds is the direct regression test for the shadowing bug: a
-// pinned version must actually determine sizeOfRawTCPInfo and the flags,
-// independent of the host kernel that runs the test.
+// TestInjectionHolds checks that a pinned kernel version, not the host kernel,
+// sets sizeOfRawTCPInfo and the version flags.
 func TestInjectionHolds(t *testing.T) {
 	pinKernelVersion(t, kernel.VersionInfo{Kernel: 2, Major: 6, Minor: 2})
 	if sizeOfRawTCPInfo != 104 {
