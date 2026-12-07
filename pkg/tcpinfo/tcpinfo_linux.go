@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
-	"unsafe"
 
+	"golang.org/x/sys/cpu"
 	"golang.org/x/sys/unix"
 )
 
@@ -382,13 +382,8 @@ func (s *SysInfo) MarshalJSON() ([]byte, error) {
 // timeFieldMultiplier is used to convert fields representing time in microseconds to time.Duration (nanoseconds).
 var timeFieldMultiplier = time.Microsecond
 
-// nativeIsBigEndian reports the host byte order. The wscale and
-// app-limited/fastopen values are C bitfields whose member order flips between
-// big- and little-endian, so Unpack has to know which way to read them.
-var nativeIsBigEndian = func() bool {
-	var probe uint16 = 1
-	return *(*byte)(unsafe.Pointer(&probe)) == 0
-}()
+// nativeIsBigEndian selects the C bitfield member order that Unpack reads.
+var nativeIsBigEndian = cpu.IsBigEndian
 
 // Unpack copies fields from RawTCPInfo to TCPInfo, taking care of the bitfields and marking fields not provided
 // by older kernel versions as null. In the future it may deal with varying lengths of the struct returned by the
