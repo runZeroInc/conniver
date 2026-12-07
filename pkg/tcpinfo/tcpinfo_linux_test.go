@@ -79,6 +79,18 @@ func TestGetTCPInfo_LiveSocket(t *testing.T) {
 	}
 }
 
+// packBitfields packs bitfield0 and bitfield1 in the order Unpack reads them on this host.
+func packBitfields(txScale, rxScale uint8, appLimited bool, tfoFail uint8) (b0, b1 uint8) {
+	var al uint8
+	if appLimited {
+		al = 1
+	}
+	if nativeIsBigEndian {
+		return txScale<<4 | rxScale&0x0f, al<<7 | (tfoFail&0x3)<<5
+	}
+	return rxScale<<4 | txScale&0x0f, (tfoFail&0x3)<<1 | al
+}
+
 func TestRawTCPInfo_Unpack(t *testing.T) {
 	type fields struct {
 		kernel                 kernel.VersionInfo
@@ -253,12 +265,8 @@ func TestRawTCPInfo_Unpack(t *testing.T) {
 			var raw RawTCPInfo
 			linuxKernelVersion = &tt.fields.kernel
 			adaptToKernelVersion()
-			raw.bitfield0 = (tt.fields.RxWindowScale << 4) | (tt.fields.TxWindowScale & 0x0f)
-			var dlAppLimited uint8
-			if tt.fields.DeliveryRateAppLimited.Value {
-				dlAppLimited = 1
-			}
-			raw.bitfield1 = (tt.fields.FastOpenClientFail.Value << 1) | dlAppLimited
+			raw.bitfield0, raw.bitfield1 = packBitfields(tt.fields.TxWindowScale, tt.fields.RxWindowScale,
+				tt.fields.DeliveryRateAppLimited.Value, tt.fields.FastOpenClientFail.Value)
 			if got := raw.Unpack(); !reflect.DeepEqual(got, tt.want) {
 				for n, s := range tcpInfoSizes {
 					fmt.Printf("%d tcpIntoSize = %#v | %v\n", n, s.Version, *s.Flag)
@@ -302,11 +310,11 @@ func TestRawTCPInfo_UnpackWindowScaleOptions(t *testing.T) {
 	adaptToKernelVersion()
 
 	raw := RawTCPInfo{
-		options:   TCPI_OPT_WSCALE,
-		bitfield0: (7 << 4) | 5,
-		snd_wnd:   12345,
-		rcv_wnd:   67890,
+		options: TCPI_OPT_WSCALE,
+		snd_wnd: 12345,
+		rcv_wnd: 67890,
 	}
+	raw.bitfield0, raw.bitfield1 = packBitfields(5, 7, false, 0)
 
 	got := raw.Unpack()
 	if len(got.TxOptions) != 1 {
