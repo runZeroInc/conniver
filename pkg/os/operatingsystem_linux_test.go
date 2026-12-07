@@ -183,9 +183,21 @@ func TestOsReleaseScanError(t *testing.T) {
 	}
 }
 
+// isolateContainerProbes points proc1Cgroup and the runtime marker files at missing paths under t.TempDir().
+func isolateContainerProbes(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	savedCgroup, savedDocker, savedContainer := proc1Cgroup, dockerEnv, containerEnv
+	t.Cleanup(func() {
+		proc1Cgroup, dockerEnv, containerEnv = savedCgroup, savedDocker, savedContainer
+	})
+	proc1Cgroup = filepath.Join(dir, "proc1Cgroup")
+	dockerEnv = filepath.Join(dir, "dockerenv")
+	containerEnv = filepath.Join(dir, "containerenv")
+}
+
 func TestIsContainerized(t *testing.T) {
 	var (
-		backup                                = proc1Cgroup
 		nonContainerizedProc1Cgroupsystemd226 = []byte(`9:memory:/init.scope
 8:net_cls,net_prio:/
 7:cpuset:/
@@ -224,13 +236,7 @@ func TestIsContainerized(t *testing.T) {
 `)
 	)
 
-	dir := os.TempDir()
-	proc1Cgroup = filepath.Join(dir, "proc1Cgroup")
-
-	defer func() {
-		os.Remove(proc1Cgroup)
-		proc1Cgroup = backup
-	}()
+	isolateContainerProbes(t)
 
 	if err := os.WriteFile(proc1Cgroup, nonContainerizedProc1Cgroup, 0o600); err != nil {
 		t.Fatalf("failed to write to %s: %v", proc1Cgroup, err)
@@ -277,35 +283,37 @@ func TestIsContainerized(t *testing.T) {
 	}
 }
 
-// cgroup v2 PID 1 reads a bare "0::/" that ends in ":/", so the suffix check
-// alone treats it as host; the marker file is what disambiguates
+// a cgroup v2 PID 1 reads a bare "0::/", so only a runtime marker file marks a container
 func TestIsContainerizedCgroupV2(t *testing.T) {
-	backupCgroup := proc1Cgroup
-	backupDocker := dockerEnv
-	dir := os.TempDir()
-	proc1Cgroup = filepath.Join(dir, "proc1CgroupV2")
-	dockerEnv = filepath.Join(dir, "dockerenv")
-
-	defer func() {
-		os.Remove(proc1Cgroup)
-		os.Remove(dockerEnv)
-		proc1Cgroup = backupCgroup
-		dockerEnv = backupDocker
-	}()
-
-	if err := os.WriteFile(proc1Cgroup, []byte("0::/\n"), 0o600); err != nil {
-		t.Fatalf("failed to write to %s: %v", proc1Cgroup, err)
+	tests := []struct {
+		name   string
+		marker *string
+		want   bool
+	}{
+		{"no marker", nil, false},
+		{"dockerenv", &dockerEnv, true},
+		{"containerenv", &containerEnv, true},
 	}
-	if err := os.WriteFile(dockerEnv, []byte{}, 0o600); err != nil {
-		t.Fatalf("failed to write to %s: %v", dockerEnv, err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateContainerProbes(t)
+			if err := os.WriteFile(proc1Cgroup, []byte("0::/\n"), 0o600); err != nil {
+				t.Fatalf("failed to write to %s: %v", proc1Cgroup, err)
+			}
+			if tt.marker != nil {
+				if err := os.WriteFile(*tt.marker, []byte{}, 0o600); err != nil {
+					t.Fatalf("failed to write to %s: %v", *tt.marker, err)
+				}
+			}
 
-	inContainer, err := IsContainerized()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !inContainer {
-		t.Fatal("Wrongly assuming non-containerized on cgroup v2 with docker marker")
+			inContainer, err := IsContainerized()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if inContainer != tt.want {
+				t.Fatalf("IsContainerized() = %v, want %v", inContainer, tt.want)
+			}
+		})
 	}
 }
 
