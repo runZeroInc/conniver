@@ -12,9 +12,9 @@ import (
 // VersionInfo holds information about the kernel.
 type VersionInfo struct {
 	kvi   string // BuildLabEx registry string (e.g. 7601.17592.amd64fre.win7sp1_gdr.110408-1631)
-	major int    // major version, low byte of GetVersion (e.g. 6.1.7601 -> 6)
-	minor int    // minor version, second byte of GetVersion (e.g. 6.1.7601 -> 1)
-	build int    // build number, high word of GetVersion (e.g. 6.1.7601 -> 7601)
+	major int    // MajorVersion from RtlGetVersion (e.g. 10.0.22631 -> 10)
+	minor int    // MinorVersion from RtlGetVersion (e.g. 10.0.22631 -> 0)
+	build int    // BuildNumber from RtlGetVersion (e.g. 10.0.22631 -> 22631)
 }
 
 func (k *VersionInfo) String() string {
