@@ -8,6 +8,7 @@
 package tcpinfo
 
 import (
+	"slices"
 	"testing"
 	"unsafe"
 
@@ -63,6 +64,9 @@ func TestSizeTableInvariants(t *testing.T) {
 	}
 }
 
+// rawLayout is the operand for the field offsets in fieldIntroducedIn.
+var rawLayout RawTCPInfo
+
 // fieldIntroducedIn records the first kernel version in which each nullable
 // tcp_info field became populated, taken from the commit annotations on the
 // RawTCPInfo struct definition. It is the ground truth the Unpack version gating
@@ -70,44 +74,43 @@ func TestSizeTableInvariants(t *testing.T) {
 var fieldIntroducedIn = []struct {
 	name    string
 	version kernel.VersionInfo
+	end     uintptr // byte offset just past the RawTCPInfo field that backs it
 	valid   func(*SysInfo) bool
 }{
-	{"PacingRate", kernel.VersionInfo{Kernel: 3, Major: 15}, func(s *SysInfo) bool { return s.PacingRate.Valid }},
-	{"MaxPacingRate", kernel.VersionInfo{Kernel: 3, Major: 15}, func(s *SysInfo) bool { return s.MaxPacingRate.Valid }},
-	{"BytesAcked", kernel.VersionInfo{Kernel: 4, Major: 1}, func(s *SysInfo) bool { return s.BytesAcked.Valid }},
-	{"BytesReceived", kernel.VersionInfo{Kernel: 4, Major: 1}, func(s *SysInfo) bool { return s.BytesReceived.Valid }},
-	{"SegsOut", kernel.VersionInfo{Kernel: 4, Major: 2}, func(s *SysInfo) bool { return s.SegsOut.Valid }},
-	{"SegsIn", kernel.VersionInfo{Kernel: 4, Major: 2}, func(s *SysInfo) bool { return s.SegsIn.Valid }},
-	{"NotSentBytes", kernel.VersionInfo{Kernel: 4, Major: 6}, func(s *SysInfo) bool { return s.NotSentBytes.Valid }},
-	{"MinRTT", kernel.VersionInfo{Kernel: 4, Major: 6}, func(s *SysInfo) bool { return s.MinRTT.Valid }},
-	{"DataSegsIn", kernel.VersionInfo{Kernel: 4, Major: 6}, func(s *SysInfo) bool { return s.DataSegsIn.Valid }},
-	{"DataSegsOut", kernel.VersionInfo{Kernel: 4, Major: 6}, func(s *SysInfo) bool { return s.DataSegsOut.Valid }},
-	{"DeliveryRateAppLimited", kernel.VersionInfo{Kernel: 4, Major: 9}, func(s *SysInfo) bool { return s.DeliveryRateAppLimited.Valid }},
-	{"DeliveryRate", kernel.VersionInfo{Kernel: 4, Major: 9}, func(s *SysInfo) bool { return s.DeliveryRate.Valid }},
-	{"BusyTime", kernel.VersionInfo{Kernel: 4, Major: 10}, func(s *SysInfo) bool { return s.BusyTime.Valid }},
-	{"RxWindowLimited", kernel.VersionInfo{Kernel: 4, Major: 10}, func(s *SysInfo) bool { return s.RxWindowLimited.Valid }},
-	{"TxBufferLimited", kernel.VersionInfo{Kernel: 4, Major: 10}, func(s *SysInfo) bool { return s.TxBufferLimited.Valid }},
-	{"Delivered", kernel.VersionInfo{Kernel: 4, Major: 18}, func(s *SysInfo) bool { return s.Delivered.Valid }},
-	{"DeliveredCE", kernel.VersionInfo{Kernel: 4, Major: 18}, func(s *SysInfo) bool { return s.DeliveredCE.Valid }},
-	{"BytesSent", kernel.VersionInfo{Kernel: 4, Major: 19}, func(s *SysInfo) bool { return s.BytesSent.Valid }},
-	{"BytesRetrans", kernel.VersionInfo{Kernel: 4, Major: 19}, func(s *SysInfo) bool { return s.BytesRetrans.Valid }},
-	{"DSACKDups", kernel.VersionInfo{Kernel: 4, Major: 19}, func(s *SysInfo) bool { return s.DSACKDups.Valid }},
-	{"ReordSeen", kernel.VersionInfo{Kernel: 4, Major: 19}, func(s *SysInfo) bool { return s.ReordSeen.Valid }},
-	{"RxOutOfOrder", kernel.VersionInfo{Kernel: 5, Major: 4}, func(s *SysInfo) bool { return s.RxOutOfOrder.Valid }},
-	{"TxWindow", kernel.VersionInfo{Kernel: 5, Major: 4}, func(s *SysInfo) bool { return s.TxWindow.Valid }},
-	{"FastOpenClientFail", kernel.VersionInfo{Kernel: 5, Major: 5}, func(s *SysInfo) bool { return s.FastOpenClientFail.Valid }},
-	{"RxWindow", kernel.VersionInfo{Kernel: 6, Major: 2}, func(s *SysInfo) bool { return s.RxWindow.Valid }},
-	{"Rehash", kernel.VersionInfo{Kernel: 6, Major: 2}, func(s *SysInfo) bool { return s.Rehash.Valid }},
-	{"TotalRTO", kernel.VersionInfo{Kernel: 6, Major: 7}, func(s *SysInfo) bool { return s.TotalRTO.Valid }},
-	{"TotalRTORecoveries", kernel.VersionInfo{Kernel: 6, Major: 7}, func(s *SysInfo) bool { return s.TotalRTORecoveries.Valid }},
-	{"TotalRTOTime", kernel.VersionInfo{Kernel: 6, Major: 7}, func(s *SysInfo) bool { return s.TotalRTOTime.Valid }},
+	{"PacingRate", kernel.VersionInfo{Kernel: 3, Major: 15}, unsafe.Offsetof(rawLayout.pacing_rate) + unsafe.Sizeof(rawLayout.pacing_rate), func(s *SysInfo) bool { return s.PacingRate.Valid }},
+	{"MaxPacingRate", kernel.VersionInfo{Kernel: 3, Major: 15}, unsafe.Offsetof(rawLayout.max_pacing_rate) + unsafe.Sizeof(rawLayout.max_pacing_rate), func(s *SysInfo) bool { return s.MaxPacingRate.Valid }},
+	{"BytesAcked", kernel.VersionInfo{Kernel: 4, Major: 1}, unsafe.Offsetof(rawLayout.bytes_acked) + unsafe.Sizeof(rawLayout.bytes_acked), func(s *SysInfo) bool { return s.BytesAcked.Valid }},
+	{"BytesReceived", kernel.VersionInfo{Kernel: 4, Major: 1}, unsafe.Offsetof(rawLayout.bytes_received) + unsafe.Sizeof(rawLayout.bytes_received), func(s *SysInfo) bool { return s.BytesReceived.Valid }},
+	{"SegsOut", kernel.VersionInfo{Kernel: 4, Major: 2}, unsafe.Offsetof(rawLayout.segs_out) + unsafe.Sizeof(rawLayout.segs_out), func(s *SysInfo) bool { return s.SegsOut.Valid }},
+	{"SegsIn", kernel.VersionInfo{Kernel: 4, Major: 2}, unsafe.Offsetof(rawLayout.segs_in) + unsafe.Sizeof(rawLayout.segs_in), func(s *SysInfo) bool { return s.SegsIn.Valid }},
+	{"NotSentBytes", kernel.VersionInfo{Kernel: 4, Major: 6}, unsafe.Offsetof(rawLayout.notsent_bytes) + unsafe.Sizeof(rawLayout.notsent_bytes), func(s *SysInfo) bool { return s.NotSentBytes.Valid }},
+	{"MinRTT", kernel.VersionInfo{Kernel: 4, Major: 6}, unsafe.Offsetof(rawLayout.min_rtt) + unsafe.Sizeof(rawLayout.min_rtt), func(s *SysInfo) bool { return s.MinRTT.Valid }},
+	{"DataSegsIn", kernel.VersionInfo{Kernel: 4, Major: 6}, unsafe.Offsetof(rawLayout.data_segs_in) + unsafe.Sizeof(rawLayout.data_segs_in), func(s *SysInfo) bool { return s.DataSegsIn.Valid }},
+	{"DataSegsOut", kernel.VersionInfo{Kernel: 4, Major: 6}, unsafe.Offsetof(rawLayout.data_segs_out) + unsafe.Sizeof(rawLayout.data_segs_out), func(s *SysInfo) bool { return s.DataSegsOut.Valid }},
+	{"DeliveryRateAppLimited", kernel.VersionInfo{Kernel: 4, Major: 9}, unsafe.Offsetof(rawLayout.bitfield1) + unsafe.Sizeof(rawLayout.bitfield1), func(s *SysInfo) bool { return s.DeliveryRateAppLimited.Valid }},
+	{"DeliveryRate", kernel.VersionInfo{Kernel: 4, Major: 9}, unsafe.Offsetof(rawLayout.delivery_rate) + unsafe.Sizeof(rawLayout.delivery_rate), func(s *SysInfo) bool { return s.DeliveryRate.Valid }},
+	{"BusyTime", kernel.VersionInfo{Kernel: 4, Major: 10}, unsafe.Offsetof(rawLayout.busy_time) + unsafe.Sizeof(rawLayout.busy_time), func(s *SysInfo) bool { return s.BusyTime.Valid }},
+	{"RxWindowLimited", kernel.VersionInfo{Kernel: 4, Major: 10}, unsafe.Offsetof(rawLayout.rwnd_limited) + unsafe.Sizeof(rawLayout.rwnd_limited), func(s *SysInfo) bool { return s.RxWindowLimited.Valid }},
+	{"TxBufferLimited", kernel.VersionInfo{Kernel: 4, Major: 10}, unsafe.Offsetof(rawLayout.sndbuf_limited) + unsafe.Sizeof(rawLayout.sndbuf_limited), func(s *SysInfo) bool { return s.TxBufferLimited.Valid }},
+	{"Delivered", kernel.VersionInfo{Kernel: 4, Major: 18}, unsafe.Offsetof(rawLayout.delivered) + unsafe.Sizeof(rawLayout.delivered), func(s *SysInfo) bool { return s.Delivered.Valid }},
+	{"DeliveredCE", kernel.VersionInfo{Kernel: 4, Major: 18}, unsafe.Offsetof(rawLayout.delivered_ce) + unsafe.Sizeof(rawLayout.delivered_ce), func(s *SysInfo) bool { return s.DeliveredCE.Valid }},
+	{"BytesSent", kernel.VersionInfo{Kernel: 4, Major: 19}, unsafe.Offsetof(rawLayout.bytes_sent) + unsafe.Sizeof(rawLayout.bytes_sent), func(s *SysInfo) bool { return s.BytesSent.Valid }},
+	{"BytesRetrans", kernel.VersionInfo{Kernel: 4, Major: 19}, unsafe.Offsetof(rawLayout.bytes_retrans) + unsafe.Sizeof(rawLayout.bytes_retrans), func(s *SysInfo) bool { return s.BytesRetrans.Valid }},
+	{"DSACKDups", kernel.VersionInfo{Kernel: 4, Major: 19}, unsafe.Offsetof(rawLayout.dsack_dups) + unsafe.Sizeof(rawLayout.dsack_dups), func(s *SysInfo) bool { return s.DSACKDups.Valid }},
+	{"ReordSeen", kernel.VersionInfo{Kernel: 4, Major: 19}, unsafe.Offsetof(rawLayout.reord_seen) + unsafe.Sizeof(rawLayout.reord_seen), func(s *SysInfo) bool { return s.ReordSeen.Valid }},
+	{"RxOutOfOrder", kernel.VersionInfo{Kernel: 5, Major: 4}, unsafe.Offsetof(rawLayout.rcv_ooopack) + unsafe.Sizeof(rawLayout.rcv_ooopack), func(s *SysInfo) bool { return s.RxOutOfOrder.Valid }},
+	{"TxWindow", kernel.VersionInfo{Kernel: 5, Major: 4}, unsafe.Offsetof(rawLayout.snd_wnd) + unsafe.Sizeof(rawLayout.snd_wnd), func(s *SysInfo) bool { return s.TxWindow.Valid }},
+	{"FastOpenClientFail", kernel.VersionInfo{Kernel: 5, Major: 5}, unsafe.Offsetof(rawLayout.bitfield1) + unsafe.Sizeof(rawLayout.bitfield1), func(s *SysInfo) bool { return s.FastOpenClientFail.Valid }},
+	{"RxWindow", kernel.VersionInfo{Kernel: 6, Major: 2}, unsafe.Offsetof(rawLayout.rcv_wnd) + unsafe.Sizeof(rawLayout.rcv_wnd), func(s *SysInfo) bool { return s.RxWindow.Valid }},
+	{"Rehash", kernel.VersionInfo{Kernel: 6, Major: 2}, unsafe.Offsetof(rawLayout.rehash) + unsafe.Sizeof(rawLayout.rehash), func(s *SysInfo) bool { return s.Rehash.Valid }},
+	{"TotalRTO", kernel.VersionInfo{Kernel: 6, Major: 7}, unsafe.Offsetof(rawLayout.total_rto) + unsafe.Sizeof(rawLayout.total_rto), func(s *SysInfo) bool { return s.TotalRTO.Valid }},
+	{"TotalRTORecoveries", kernel.VersionInfo{Kernel: 6, Major: 7}, unsafe.Offsetof(rawLayout.total_rto_recoveries) + unsafe.Sizeof(rawLayout.total_rto_recoveries), func(s *SysInfo) bool { return s.TotalRTORecoveries.Valid }},
+	{"TotalRTOTime", kernel.VersionInfo{Kernel: 6, Major: 7}, unsafe.Offsetof(rawLayout.total_rto_time) + unsafe.Sizeof(rawLayout.total_rto_time), func(s *SysInfo) bool { return s.TotalRTOTime.Valid }},
 }
 
-// TestVersionFieldGating asserts that, for a spread of kernel versions
-// (including the boundary cases that previously hid bugs), Unpack marks each
-// field Valid if and only if that field's introduction version is <= the pinned
-// kernel. The 6.6.0 case is the direct regression guard for the RTO fields that
-// were mis-gated under _6_2: on 6.6 they must be absent, on 6.7 present.
+// TestVersionFieldGating checks at each pinned kernel, including every size
+// table row, that Unpack marks a field Valid exactly when that kernel provides
+// it and that every Valid field ends within sizeOfRawTCPInfo.
 func TestVersionFieldGating(t *testing.T) {
 	pins := []kernel.VersionInfo{
 		{Kernel: 2, Major: 6, Minor: 2},
@@ -118,6 +121,11 @@ func TestVersionFieldGating(t *testing.T) {
 		{Kernel: 6, Major: 6, Minor: 0}, // still below 6.7: RTO fields MUST be absent
 		{Kernel: 6, Major: 7, Minor: 0}, // RTO fields present
 	}
+	for _, row := range tcpInfoSizes {
+		if !slices.Contains(pins, row.Version) {
+			pins = append(pins, row.Version)
+		}
+	}
 
 	for _, pin := range pins {
 		pin := pin
@@ -125,10 +133,15 @@ func TestVersionFieldGating(t *testing.T) {
 			pinKernelVersion(t, pin)
 			got := (&RawTCPInfo{}).Unpack()
 			for _, f := range fieldIntroducedIn {
+				valid := f.valid(got)
 				wantValid := kernel.CompareKernelVersion(pin, f.version) >= 0
-				if f.valid(got) != wantValid {
+				if valid != wantValid {
 					t.Errorf("at kernel %s: field %s Valid=%v, want %v (introduced in %s)",
-						pin.String(), f.name, f.valid(got), wantValid, f.version.String())
+						pin.String(), f.name, valid, wantValid, f.version.String())
+				}
+				if valid && f.end > uintptr(sizeOfRawTCPInfo) {
+					t.Errorf("at kernel %s: field %s is Valid but ends at byte %d, past sizeOfRawTCPInfo=%d",
+						pin.String(), f.name, f.end, sizeOfRawTCPInfo)
 				}
 			}
 		})
