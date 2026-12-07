@@ -218,13 +218,14 @@ func (packed *RawInfoV1) Unpack() *SysInfo {
 
 func (s *SysInfo) ToInfo() *Info {
 	info := &Info{
-		State:        s.StateName,
-		TxMSS:        uint64(s.MSS),
-		RTT:          s.RTT,
-		RxWindow:     uint64(s.RxWindow),
-		TxWindowSegs: uint64(s.TxWindow),
-		Retransmits:  uint64(s.SynRetrans),
-		Sys:          s,
+		State:         s.StateName,
+		TxMSS:         uint64(s.MSS),
+		RTT:           s.RTT,
+		RxWindow:      uint64(s.RxWindow),
+		TxWindowBytes: uint64(s.CongestionWindow),
+		// no TxWindowSegs on windows: Cwnd is in bytes, and SndWnd is the send window, not cwnd
+		Retransmits: uint64(s.SynRetrans),
+		Sys:         s,
 	}
 	return info
 }
