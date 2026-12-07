@@ -20,6 +20,18 @@ import (
 // per-field version gating in Unpack become independently testable across the
 // whole matrix, rather than at a single incidental data point.
 
+// pinKernelVersion pins linuxKernelVersion for the test and restores the prior version on cleanup.
+func pinKernelVersion(t *testing.T, v kernel.VersionInfo) {
+	t.Helper()
+	saved := linuxKernelVersion
+	t.Cleanup(func() {
+		linuxKernelVersion = saved
+		adaptToKernelVersion()
+	})
+	linuxKernelVersion = &v
+	adaptToKernelVersion()
+}
+
 // TestSizeTableInvariants pins down two structural properties of tcpInfoSizes
 // that hold for any append-only C struct:
 //
@@ -110,8 +122,7 @@ func TestVersionFieldGating(t *testing.T) {
 	for _, pin := range pins {
 		pin := pin
 		t.Run(pin.String(), func(t *testing.T) {
-			linuxKernelVersion = &pin
-			adaptToKernelVersion()
+			pinKernelVersion(t, pin)
 			got := (&RawTCPInfo{}).Unpack()
 			for _, f := range fieldIntroducedIn {
 				wantValid := kernel.CompareKernelVersion(pin, f.version) >= 0
@@ -128,8 +139,7 @@ func TestVersionFieldGating(t *testing.T) {
 // pinned version must actually determine sizeOfRawTCPInfo and the flags,
 // independent of the host kernel that runs the test.
 func TestInjectionHolds(t *testing.T) {
-	linuxKernelVersion = &kernel.VersionInfo{Kernel: 2, Major: 6, Minor: 2}
-	adaptToKernelVersion()
+	pinKernelVersion(t, kernel.VersionInfo{Kernel: 2, Major: 6, Minor: 2})
 	if sizeOfRawTCPInfo != 104 {
 		t.Errorf("pinned 2.6.2 but sizeOfRawTCPInfo=%d, want 104 (injection discarded?)", sizeOfRawTCPInfo)
 	}
@@ -137,9 +147,7 @@ func TestInjectionHolds(t *testing.T) {
 		t.Error("pinned 2.6.2 but kernelVersionIsAtLeast_3_15 is true (host kernel leaked in)")
 	}
 
-	linuxKernelVersion = &kernel.VersionInfo{Kernel: 6, Major: 7, Minor: 0}
-
-	adaptToKernelVersion()
+	pinKernelVersion(t, kernel.VersionInfo{Kernel: 6, Major: 7, Minor: 0})
 	if !kernelVersionIsAtLeast_6_7 {
 		t.Error("pinned 6.7.0 but kernelVersionIsAtLeast_6_7 is false")
 	}

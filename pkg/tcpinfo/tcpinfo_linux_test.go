@@ -263,8 +263,7 @@ func TestRawTCPInfo_Unpack(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var raw RawTCPInfo
-			linuxKernelVersion = &tt.fields.kernel
-			adaptToKernelVersion()
+			pinKernelVersion(t, tt.fields.kernel)
 			raw.bitfield0, raw.bitfield1 = packBitfields(tt.fields.TxWindowScale, tt.fields.RxWindowScale,
 				tt.fields.DeliveryRateAppLimited.Value, tt.fields.FastOpenClientFail.Value)
 			if got := raw.Unpack(); !reflect.DeepEqual(got, tt.want) {
@@ -279,8 +278,7 @@ func TestRawTCPInfo_Unpack(t *testing.T) {
 }
 
 func TestRawTCPInfo_UnpackLastDataUnits(t *testing.T) {
-	linuxKernelVersion = &kernel.VersionInfo{Kernel: minKernel, Major: minKernelMajor, Minor: minKernelMinor}
-	adaptToKernelVersion()
+	pinKernelVersion(t, kernel.VersionInfo{Kernel: minKernel, Major: minKernelMajor, Minor: minKernelMinor})
 
 	// tcpi_last_data_* are kernel milliseconds; rtt is genuinely microseconds
 	raw := RawTCPInfo{
@@ -306,8 +304,7 @@ func TestRawTCPInfo_UnpackLastDataUnits(t *testing.T) {
 }
 
 func TestRawTCPInfo_UnpackWindowScaleOptions(t *testing.T) {
-	linuxKernelVersion = &kernel.VersionInfo{Kernel: minKernel, Major: minKernelMajor, Minor: minKernelMinor}
-	adaptToKernelVersion()
+	pinKernelVersion(t, kernel.VersionInfo{Kernel: minKernel, Major: minKernelMajor, Minor: minKernelMinor})
 
 	raw := RawTCPInfo{
 		options: TCPI_OPT_WSCALE,
