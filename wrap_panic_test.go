@@ -12,11 +12,11 @@ type panicConn struct {
 	net.Conn
 }
 
-func (c *panicConn) Read(b []byte) (int, error) { panic("read boom") }
-func (c *panicConn) Write(b []byte) (int, error) { return len(b), nil }
-func (c *panicConn) Close() error                { return nil }
-func (c *panicConn) LocalAddr() net.Addr         { return testAddr("127.0.0.1:12345") }
-func (c *panicConn) RemoteAddr() net.Addr        { return testAddr("127.0.0.1:443") }
+func (c *panicConn) Read(b []byte) (int, error)       { panic("read boom") }
+func (c *panicConn) Write(b []byte) (int, error)      { return len(b), nil }
+func (c *panicConn) Close() error                     { return nil }
+func (c *panicConn) LocalAddr() net.Addr              { return testAddr("127.0.0.1:12345") }
+func (c *panicConn) RemoteAddr() net.Addr             { return testAddr("127.0.0.1:443") }
 func (c *panicConn) SetDeadline(time.Time) error      { return nil }
 func (c *panicConn) SetReadDeadline(time.Time) error  { return nil }
 func (c *panicConn) SetWriteDeadline(time.Time) error { return nil }

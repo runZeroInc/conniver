@@ -228,8 +228,8 @@ func (s *SysInfo) ToInfo() *Info {
 		TxSSThreshold: uint64(s.TxSSThreshold),
 		TxWindowBytes: uint64(s.TxCWindow),
 		// no TxWindowSegs on darwin: xnu has no per-segment cwnd, and snd_wnd is bytes not segments
-		Retransmits:   s.TxRetransmitPackets,
-		Sys:           s,
+		Retransmits: s.TxRetransmitPackets,
+		Sys:         s,
 	}
 	return info
 }
