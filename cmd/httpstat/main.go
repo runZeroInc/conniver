@@ -206,7 +206,8 @@ func headerKeyValue(h string) (string, string) {
 	return strings.TrimRight(h[:i], " "), strings.TrimLeft(h[i:], " :")
 }
 
-func dialContext(network string) func(ctx context.Context, network, addr string) (net.Conn, error) {
+// dialContext dials on network and reports each conn's Closed callback to the hop that owns ready.
+func dialContext(network string, ready chan struct{}) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	return func(ctx context.Context, _, addr string) (net.Conn, error) {
 		conn, err := (&net.Dialer{
 			Timeout:   30 * time.Second,
@@ -221,7 +222,7 @@ func dialContext(network string) func(ctx context.Context, network, addr string)
 			// conniver.WithEmitOpenCallback(true) as a third argument to
 			// WrapConn if you also want a callback at connect time.
 			if state == conniver.Closed {
-				setConniver(conn)
+				setConniver(conn, ready)
 			}
 		})
 		return conn, err
@@ -231,6 +232,7 @@ func dialContext(network string) func(ctx context.Context, network, addr string)
 var (
 	conniverM sync.Mutex
 	connConn  *conniver.Conn
+	connReady chan struct{}
 )
 
 func getConniver() *conniver.Conn {
@@ -239,15 +241,42 @@ func getConniver() *conniver.Conn {
 	return connConn
 }
 
-func setConniver(c *conniver.Conn) {
+// resetConniver clears the recorded conn and returns a fresh ready channel for a new hop.
+func resetConniver() chan struct{} {
 	conniverM.Lock()
 	defer conniverM.Unlock()
+	connConn = nil
+	connReady = make(chan struct{})
+	return connReady
+}
+
+// setConniver records c and closes ready only when ready belongs to the current hop.
+func setConniver(c *conniver.Conn, ready chan struct{}) {
+	conniverM.Lock()
+	defer conniverM.Unlock()
+	if ready == nil || ready != connReady {
+		return
+	}
 	connConn = c
+	close(connReady)
+	connReady = nil
+}
+
+// waitConniver blocks until ready closes or the timeout elapses. DisableKeepAlives
+// keeps the conn out of the pool, so CloseIdleConnections cannot force the callback.
+func waitConniver(ready <-chan struct{}, timeout time.Duration) {
+	select {
+	case <-ready:
+	case <-time.After(timeout):
+	}
 }
 
 // visit visits a url and times the interaction.
 // If the response is a 30x, visit follows the redirect.
 func visit(url *url.URL) {
+	// drop any stats left from a prior hop before this hop opens its conn.
+	ready := resetConniver()
+
 	req := newRequest(httpMethod, url, postBody)
 
 	var t0, t1, t2, t3, t4, t5, t6 time.Time
@@ -262,8 +291,11 @@ func visit(url *url.URL) {
 			}
 		},
 		ConnectDone: func(net, addr string, err error) {
+			// fires once per candidate address; a single failure is not fatal,
+			// the dialer still has other addresses to try. let client.Do below
+			// report the total failure once every address is exhausted.
 			if err != nil {
-				log.Fatalf("unable to connect to host %v: %v", addr, err)
+				return
 			}
 			t2 = time.Now()
 
@@ -288,11 +320,11 @@ func visit(url *url.URL) {
 
 	switch {
 	case fourOnly:
-		tr.DialContext = dialContext("tcp4")
+		tr.DialContext = dialContext("tcp4", ready)
 	case sixOnly:
-		tr.DialContext = dialContext("tcp6")
+		tr.DialContext = dialContext("tcp6", ready)
 	default:
-		tr.DialContext = dialContext("tcp")
+		tr.DialContext = dialContext("tcp", ready)
 	}
 
 	switch url.Scheme {
@@ -375,8 +407,10 @@ func visit(url *url.URL) {
 		return strings.Join(v, "\n")
 	}
 
-	// Trigger connection close to gather final tcpinfo
+	// Trigger connection close to gather final tcpinfo, then wait for the
+	// Closed callback so the stats below belong to this hop.
 	client.CloseIdleConnections()
+	waitConniver(ready, 2*time.Second)
 
 	fmt.Println()
 

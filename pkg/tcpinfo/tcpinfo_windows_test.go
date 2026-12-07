@@ -66,6 +66,12 @@ func TestGetTCPInfo_LiveSocket(t *testing.T) {
 	if info.TxMSS != uint64(sysInfo.MSS) {
 		t.Errorf("Info.TxMSS = %d, want %d", info.TxMSS, sysInfo.MSS)
 	}
+	if info.TxWindowBytes != uint64(sysInfo.CongestionWindow) {
+		t.Errorf("Info.TxWindowBytes = %d, want CongestionWindow %d", info.TxWindowBytes, sysInfo.CongestionWindow)
+	}
+	if info.TxWindowSegs != 0 {
+		t.Errorf("Info.TxWindowSegs = %d, want 0", info.TxWindowSegs)
+	}
 	if info.Sys != sysInfo {
 		t.Error("Info.Sys does not point to the original SysInfo")
 	}

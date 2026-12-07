@@ -19,7 +19,7 @@ import (
 
 const (
 	minKernel      int = 6
-	minKernelMajor int = 2
+	minKernelMajor int = 7
 	minKernelMinor int = 0
 )
 
@@ -77,6 +77,18 @@ func TestGetTCPInfo_LiveSocket(t *testing.T) {
 	if info.Sys != sysInfo {
 		t.Error("Info.Sys does not point to the original SysInfo")
 	}
+}
+
+// packBitfields packs bitfield0 and bitfield1 in the order Unpack reads them on this host.
+func packBitfields(txScale, rxScale uint8, appLimited bool, tfoFail uint8) (b0, b1 uint8) {
+	var al uint8
+	if appLimited {
+		al = 1
+	}
+	if nativeIsBigEndian {
+		return txScale<<4 | rxScale&0x0f, al<<7 | (tfoFail&0x3)<<5
+	}
+	return rxScale<<4 | txScale&0x0f, (tfoFail&0x3)<<1 | al
 }
 
 func TestRawTCPInfo_Unpack(t *testing.T) {
@@ -251,14 +263,9 @@ func TestRawTCPInfo_Unpack(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var raw RawTCPInfo
-			linuxKernelVersion = &tt.fields.kernel
-			adaptToKernelVersion()
-			raw.bitfield0 = (tt.fields.RxWindowScale << 4) | (tt.fields.TxWindowScale & 0x0f)
-			var dlAppLimited uint8
-			if tt.fields.DeliveryRateAppLimited.Value {
-				dlAppLimited = 1
-			}
-			raw.bitfield1 = (tt.fields.FastOpenClientFail.Value << 1) | dlAppLimited
+			pinKernelVersion(t, tt.fields.kernel)
+			raw.bitfield0, raw.bitfield1 = packBitfields(tt.fields.TxWindowScale, tt.fields.RxWindowScale,
+				tt.fields.DeliveryRateAppLimited.Value, tt.fields.FastOpenClientFail.Value)
 			if got := raw.Unpack(); !reflect.DeepEqual(got, tt.want) {
 				for n, s := range tcpInfoSizes {
 					fmt.Printf("%d tcpIntoSize = %#v | %v\n", n, s.Version, *s.Flag)
@@ -270,16 +277,41 @@ func TestRawTCPInfo_Unpack(t *testing.T) {
 	}
 }
 
+func TestRawTCPInfo_UnpackLastDataUnits(t *testing.T) {
+	pinKernelVersion(t, kernel.VersionInfo{Kernel: minKernel, Major: minKernelMajor, Minor: minKernelMinor})
+
+	// tcpi_last_data_* are kernel milliseconds; rtt is genuinely microseconds
+	raw := RawTCPInfo{
+		last_data_sent: 2000,
+		last_data_recv: 2000,
+		last_ack_recv:  2000,
+		rtt:            2000,
+	}
+
+	got := raw.Unpack()
+	if got.LastRxAt != 2*time.Second {
+		t.Errorf("LastRxAt = %v, want %v", got.LastRxAt, 2*time.Second)
+	}
+	if got.LastTxAt != 2*time.Second {
+		t.Errorf("LastTxAt = %v, want %v", got.LastTxAt, 2*time.Second)
+	}
+	if got.LastRxAckAt != 2*time.Second {
+		t.Errorf("LastRxAckAt = %v, want %v", got.LastRxAckAt, 2*time.Second)
+	}
+	if got.RTT != 2*time.Millisecond {
+		t.Errorf("RTT = %v, want %v", got.RTT, 2*time.Millisecond)
+	}
+}
+
 func TestRawTCPInfo_UnpackWindowScaleOptions(t *testing.T) {
-	linuxKernelVersion = &kernel.VersionInfo{Kernel: minKernel, Major: minKernelMajor, Minor: minKernelMinor}
-	adaptToKernelVersion()
+	pinKernelVersion(t, kernel.VersionInfo{Kernel: minKernel, Major: minKernelMajor, Minor: minKernelMinor})
 
 	raw := RawTCPInfo{
-		options:   TCPI_OPT_WSCALE,
-		bitfield0: (7 << 4) | 5,
-		snd_wnd:   12345,
-		rcv_wnd:   67890,
+		options: TCPI_OPT_WSCALE,
+		snd_wnd: 12345,
+		rcv_wnd: 67890,
 	}
+	raw.bitfield0, raw.bitfield1 = packBitfields(5, 7, false, 0)
 
 	got := raw.Unpack()
 	if len(got.TxOptions) != 1 {

@@ -23,7 +23,7 @@ type Info struct {
 	RxWindow      uint64        `json:"rxWindow,omitempty"`       // Advertised receiver window in bytes
 	TxSSThreshold uint64        `json:"txSSThreshold,omitempty"`  // Slow start threshold for sender in bytes or # of segments
 	RxSSThreshold uint64        `json:"rxSSThreshold,omitempty"`  // Slow start threshold for receiver in bytes [Linux only]
-	TxWindowBytes uint64        `json:"txCWindowBytes,omitempty"` // Congestion window for sender in bytes [Darwin and FreeBSD]
+	TxWindowBytes uint64        `json:"txCWindowBytes,omitempty"` // Congestion window for sender in bytes [Darwin, FreeBSD and Windows]
 	TxWindowSegs  uint64        `json:"txCWindowSegs,omitempty"`  // Congestion window for sender in # of segments [Linux and NetBSD]
 	Retransmits   uint64        `json:"retransmits,omitempty"`    // Number of retransmissions (segments or packets)
 	Sys           *SysInfo      `json:"sysInfo,omitempty"`        // Platform-specific information
